@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>7</title>
+	<style>
+		* {
+			margin: 0;
+			padding: 0;
+			box-sizing: border-box;
+		}
+
+		html,
+		body {
+			background: #000;
+			height: 100vh;
+			width: 100vw;
+			position: fixed;
+		}
+
+		canvas {
+			border: #fff solid 1px;
+			position: fixed;
+		}
+	</style>
+</head>
+
+<body>
+	<canvas id="canvas"></canvas>
+</body>
+<script>
+	function initGrid() {
+		for (let i = 0; i < world.worldSize * world.worldSize; i++) {
+			world.currentGrid[i] = { type: 0, };
+			world.nextGrid[i] = { type: 0, };
+		}
+	}
+
+	const adjustWorldSize = 100;
+	const world = {
+		worldSize: adjustWorldSize,
+		cellSize: 5,
+		currentGrid: new Array(adjustWorldSize * adjustWorldSize),
+		nextGrid: new Array(adjustWorldSize * adjustWorldSize),
+		brushType: 1,
+		brushSize: 1,
+		tick: 0,
+		maxBrushSize: 20,
+	};
+	initGrid();
+	//null 0
+	//sand 1
+	//water 2
+
+	const canvas = document.getElementById("canvas");
+	const canvasSize = world.worldSize * world.cellSize;
+	canvas.width = canvasSize;
+	canvas.height = canvasSize;
+	const leftMargin = (window.innerWidth - world.worldSize * world.cellSize) / 2;
+	const topMargin = (window.innerHeight - world.worldSize * world.cellSize) / 2;
+	canvas.style.marginTop = `${topMargin}px`;
+	canvas.style.marginLeft = `${leftMargin}px`;
+	const ctx = canvas.getContext("2d");
+
+	function next() {
+		for (let y = world.worldSize; y > 0; y--) {
+			for (let x = 1; x <= world.worldSize; x++) {
+				const thisIndex = calcIndex(x, y);
+				const thisCellType = world.currentGrid[thisIndex].type;
+				if (thisCellType == 0) {
+					world.nextGrid[thisIndex].type = 0;
+				} else if (thisCellType == 1) {
+					sandMove(thisIndex, x, y);
+				} else if (thisCellType == 2) {
+					waterMove(thisIndex, x, y);
+				}
+			}
+		}
+	}
+
+	const colorMap = {
+		0: "#000000",
+		1: "#D2AA6D",
+		2: "#87CEFA",
+	}
+	function draw() {
+		for (let y = 1; y <= world.worldSize; y++) {
+			for (let x = 1; x <= world.worldSize; x++) {
+				const thisIndex = calcIndex(x, y);
+				const thisType = world.currentGrid[thisIndex].type;
+				const thisColor = colorMap[thisType];
+				const thisX = world.cellSize * (x - 1);
+				const thisY = world.cellSize * (y - 1);
+				ctx.fillStyle = thisColor;
+				ctx.fillRect(thisX, thisY, world.cellSize, world.cellSize);
+			}
+		}
+	}
+
+	function main() {
+		if (isDrawing) {
+			for (let i = 0; i < world.brushSize; i++) {
+				for (let j = 0; j < world.brushSize; j++) {
+					const thisCellIndex = calcIndex(mouseX + i, mouseY + j);
+					if (thisCellIndex) {
+						world.currentGrid[thisCellIndex].type = world.brushType;
+					}
+				}
+			}
+		}
+		world.tick += 1;
+		refresh();
+		requestAnimationFrame(main);
+	}
+
+	function refresh() {
+		next();
+		[world.currentGrid, world.nextGrid] = [world.nextGrid, world.currentGrid];
+		draw();
+	}
+
+	function sandMove(thisIndex, x, y) {
+		if (y == world.worldSize) {
+			world.nextGrid[thisIndex].type = 1;
+		} else {
+			const belowIndex = calcIndex(x, y + 1);
+			if (world.currentGrid[belowIndex].type == 0) {
+				world.nextGrid[belowIndex].type = 1;
+				world.nextGrid[thisIndex].type = 0;
+			} else if (world.currentGrid[belowIndex].type == 2) {
+				const isLeftOk = world.currentGrid[calcIndex(x - 1, y + 1)]?.type == 0;
+				const isRightOk = world.currentGrid[calcIndex(x + 1, y + 1)]?.type == 0;
+				if (!isLeftOk && !isRightOk) {
+					world.nextGrid[belowIndex].type = 1;
+					world.nextGrid[thisIndex].type = 2;
+					//world.nextGrid[thisIndex].type = 1;
+				} else if (!isLeftOk && isRightOk) {
+					world.nextGrid[belowIndex].type = 1;
+					world.nextGrid[calcIndex(x + 1, y + 1)].type = 2;
+				} else if (isLeftOk && !isRightOk) {
+					world.nextGrid[belowIndex].type = 1;
+					world.nextGrid[calcIndex(x - 1, y + 1)].type = 2;
+				} else {
+					const randomLeft = Math.random() >= 0.5;
+					if (randomLeft) {
+						world.nextGrid[belowIndex].type = 1;
+						world.nextGrid[calcIndex(x - 1, y + 1)].type = 2;
+					} else {
+						world.nextGrid[belowIndex].type = 1;
+						world.nextGrid[calcIndex(x + 1, y + 1)].type = 2;
+					}
+				}
+			} else if (world.currentGrid[belowIndex].type == 1) {
+				const leftDownIndex = calcIndex(x - 1, y + 1);
+				const rightDownIndex = calcIndex(x + 1, y + 1);
+				if (leftDownIndex == undefined) {
+					if (world.currentGrid[rightDownIndex].type == 0) {
+						world.nextGrid[rightDownIndex].type = 1;
+						world.nextGrid[thisIndex].type = 0;
+					} else if (world.currentGrid[rightDownIndex].type == 2) {
+						world.nextGrid[rightDownIndex].type = 2;
+						world.nextGrid[thisIndex].type = 1;
+					} else if (world.currentGrid[rightDownIndex].type == 1) {
+						world.nextGrid[thisIndex].type = 1;
+					}
+				} else if (rightDownIndex == undefined) {
+					if (world.currentGrid[leftDownIndex].type == 0) {
+						world.nextGrid[leftDownIndex].type = 1;
+						world.nextGrid[thisIndex].type = 0;
+					} else if (world.currentGrid[leftDownIndex].type == 2) {
+						world.nextGrid[leftDownIndex].type = 2;
+						world.nextGrid[thisIndex].type = 1;
+					} else if (world.currentGrid[leftDownIndex].type == 1) {
+						world.nextGrid[thisIndex].type = 1;
+					}
+				} else {
+					const isLeftNull = world.currentGrid[leftDownIndex].type == 0;
+					const isLeftSand = world.currentGrid[leftDownIndex].type == 1;
+					const isLeftWater = world.currentGrid[leftDownIndex].type == 2;
+					const isRightNull = world.currentGrid[rightDownIndex].type == 0;
+					const isRightSand = world.currentGrid[rightDownIndex].type == 1;
+					const isRightWater = world.currentGrid[rightDownIndex].type == 2;
+					const randomLeft = Math.random() >= 0.5;
+					if (isLeftNull && isRightNull) {
+						if (randomLeft) {
+							world.nextGrid[leftDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 0;
+						} else {
+							world.nextGrid[rightDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 0;
+						}
+					} else if (isLeftNull && isRightSand) {
+						world.nextGrid[leftDownIndex].type = 1;
+						world.nextGrid[thisIndex].type = 0;
+					} else if (isLeftNull && isRightWater) {
+						if (randomLeft) {
+							world.nextGrid[leftDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 0;
+						} else {
+							world.nextGrid[rightDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 2;
+						}
+					} else if (isLeftSand && isRightNull) {
+						world.nextGrid[rightDownIndex].type = 1;
+						world.nextGrid[thisIndex].type = 0;
+					} else if (isLeftSand && isRightSand) {
+						world.nextGrid[thisIndex].type = 1;
+					} else if (isLeftSand && isRightWater) {
+						world.nextGrid[rightDownIndex].type = 1;
+						world.nextGrid[thisIndex].type = 2;
+					} else if (isLeftWater && isRightNull) {
+						if (randomLeft) {
+							world.nextGrid[leftDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 2;
+						} else {
+							world.nextGrid[rightDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 0;
+						}
+					} else if (isLeftWater && isRightSand) {
+						world.nextGrid[leftDownIndex].type = 1;
+						world.nextGrid[thisIndex].type = 2;
+					} else if (isLeftWater && isRightWater) {
+						if (randomLeft) {
+							world.nextGrid[leftDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 2;
+						} else {
+							world.nextGrid[rightDownIndex].type = 1;
+							world.nextGrid[thisIndex].type = 2;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	function waterMove(thisIndex, x, y) {
+		if (y == world.worldSize) {
+			world.nextGrid[thisIndex].type = 2;
+		} else {
+			const belowIndex = calcIndex(x, y + 1);
+			if (world.currentGrid[belowIndex].type == 0) {
+				world.nextGrid[belowIndex].type = 2;
+				world.nextGrid[thisIndex].type = 0;
+			} else {
+				let isChanged = false;
+				let isLeftSand = false;
+				let isRightSand = false;
+				for (let deltaX = 1; deltaX <= world.worldSize; deltaX++) {
+					const leftIndex = calcIndex(x - deltaX, y + 1);
+					const rightIndex = calcIndex(x + deltaX, y + 1);
+					if (!leftIndex && !rightIndex) {
+						continue;
+					}
+					if (world.currentGrid[leftIndex]?.type == 1) {
+						isLeftSand = true;
+					}
+					if (world.currentGrid[rightIndex]?.type == 1) {
+						isRightSand = true;
+					}
+					if (leftIndex == undefined) {
+						if (world.currentGrid[rightIndex].type == 0 && !isRightSand) {
+							world.nextGrid[rightIndex].type = 2;
+							world.nextGrid[thisIndex].type = 0;
+							isChanged = true;
+							break;
+						}
+					} else if (rightIndex == undefined) {
+						if (world.currentGrid[leftIndex].type == 0 && !isLeftSand) {
+							world.nextGrid[leftIndex].type = 2;
+							world.nextGrid[thisIndex].type = 0;
+							isChanged = true;
+							break;
+						}
+					} else if (rightIndex && leftIndex) {
+						const isLeftOk = world.currentGrid[leftIndex].type == 0 && !isLeftSand;
+						const isRightOk = world.currentGrid[rightIndex].type == 0 && !isRightSand;
+						if (!isLeftOk && isRightOk) {
+							world.nextGrid[rightIndex].type = 2;
+							world.nextGrid[thisIndex].type = 0;
+							isChanged = true;
+							break;
+						} else if (isLeftOk && !isRightOk) {
+							world.nextGrid[leftIndex].type = 2;
+							world.nextGrid[thisIndex].type = 0;
+							isChanged = true;
+							break;
+						} else if (isLeftOk && isRightOk) {
+							const randomLeftNull = Math.random() >= 0.5;
+							if (randomLeftNull) {
+								world.nextGrid[leftIndex].type = 2;
+								world.nextGrid[thisIndex].type = 0;
+								isChanged = true;
+								break;
+							} else {
+								world.nextGrid[rightIndex].type = 2;
+								world.nextGrid[thisIndex].type = 0;
+								isChanged = true;
+								break;
+							}
+						}
+					}
+				}
+				if (!isChanged) {
+					world.nextGrid[thisIndex].type = 2;
+				}
+			}
+		}
+	}
+
+	function calcBelowNull(thisX, thisY) {
+		if (thisX < 1 || thisX > world.worldSize) {
+			return undefined;
+		}
+		const belowY = thisY + 1;
+		let sandStartX = 0;
+		let sandEndX = world.worldSize + 1;
+		for (let x = 1; x <= world.worldSize; x++) {
+			const belowType = world.currentGrid[calcIndex(x, belowY)].type;
+			if (x < thisX) {
+				if (belowType == 1) {
+					sandStartX = x;
+				}
+			} else if (x > thisX) {
+				if (belowType == 1) {
+					sandEndX = x;
+					break;
+				}
+			}
+		}
+		let nullArray = [];
+		for (let testIndex = sandStartX + 1; testIndex < sandEndX; testIndex++) {
+			const testType = world.currentGrid[calcIndex(testIndex, belowY)].type;
+			if (testType == 0) {
+				nullArray.push(calcIndex(testIndex, belowY));
+			}
+		}
+		return nullArray;
+	}
+
+	function calcIndex(x, y) {
+		if (x < 1 || x > world.worldSize || y < 1 || y > world.worldSize) {
+			return undefined;
+		}
+		return (y - 1) * world.worldSize + x - 1;
+	}
+
+	let isDrawing = false;
+	let mouseX = 0;
+	let mouseY = 0;
+	document.addEventListener('touchstart', e => {
+		e.preventDefault();
+		const touch = e.touches[0];
+		mouseX = Math.floor((touch.clientX - leftMargin) / world.cellSize) + 1;
+		mouseY = Math.floor((touch.clientY - topMargin) / world.cellSize) + 1;
+		if (mouseX >= 1 && mouseX <= world.worldSize && mouseY >= 1 && mouseY <= world.worldSize) {
+			isDrawing = true;
+		}
+	});
+	document.addEventListener('touchmove', e => {
+		e.preventDefault();
+		const touch = e.touches[0];
+		if (isDrawing) {
+			mouseX = Math.floor((touch.clientX - leftMargin) / world.cellSize) + 1;
+			mouseY = Math.floor((touch.clientY - topMargin) / world.cellSize) + 1;
+			if (!(mouseX >= 1 && mouseX <= world.worldSize && mouseY >= 1 && mouseY <= world.worldSize)) {
+				isDrawing = false;
+			}
+		}
+	});
+	document.addEventListener('touchend', e => {
+		e.preventDefault();
+		isDrawing = false;
+	});
+
+	document.addEventListener('mousedown', e => {
+		e.preventDefault();
+		mouseX = Math.floor((e.clientX - leftMargin) / world.cellSize) + 1;
+		mouseY = Math.floor((e.clientY - topMargin) / world.cellSize) + 1;
+		if (mouseX >= 1 && mouseX <= world.worldSize && mouseY >= 1 && mouseY <= world.worldSize) {
+			isDrawing = true;
+		}
+	});
+	document.addEventListener('mousemove', e => {
+		mouseX = Math.floor((e.clientX - leftMargin) / world.cellSize) + 1;
+		mouseY = Math.floor((e.clientY - topMargin) / world.cellSize) + 1;
+		if (!(mouseX >= 1 && mouseX <= world.worldSize && mouseY >= 1 && mouseY <= world.worldSize)) {
+			isDrawing = false;
+		}
+	});
+	document.addEventListener('mouseup', e => {
+		e.preventDefault();
+		isDrawing = false;
+	});
+
+	console.log("c clear s save i inport d delete");
+	document.addEventListener('keydown', e => {
+		if (e.keyCode == 67) {
+			initGrid();
+			world.tick = 0;
+		}
+
+		if (e.keyCode === 83) {
+			const key = prompt('存储的名字？');
+			if (!key) return;
+
+			const saveData = {
+				currentGrid: world.currentGrid,
+				brushType: world.brushType,
+				tick: world.tick,
+				worldSize: world.worldSize,
+				cellSize: world.cellSize,
+			};
+			localStorage.setItem('SandBox-' + key, JSON.stringify(saveData));
+			alert('存储成功！');
+		}
+
+		if (e.keyCode === 73) {
+			const key = prompt('我赌你记不住名字:');
+			if (!key) return;
+
+			const json = localStorage.getItem('SandBox-' + key);
+			if (!json) {
+				alert('chuo了！');
+				return;
+			}
+
+			const data = JSON.parse(json);
+
+			world.currentGrid = data.currentGrid;
+			world.brushType = data.brushType;
+			world.tick = data.tick;
+			world.worldSize = data.worldSize;
+			world.cellSize = data.cellSize;
+
+			alert('导入成功！');
+		}
+		if (e.keyCode === 68) {
+			const key = prompt('要删除哪个存档？');
+			if (!key) return;
+
+			const fullKey = 'SandBox-' + key;
+
+			if (localStorage.getItem(fullKey)) {
+				localStorage.removeItem(fullKey);
+				alert('已删除：' + key);
+			} else {
+				alert('这不对着呢啊！');
+			}
+		}
+
+		const key = e.key;
+		if (key == "0" || key == "1" || key == "2") {
+			world.brushType = parseInt(key);
+			updateBrushTip();
+		}
+
+		if (e.keyCode == 38) {
+			if (world.brushSize < world.maxBrushSize) {
+				world.brushSize += 1;
+				updateBrushSizeTip();
+			}
+		}
+
+		if (e.keyCode == 40) {
+			if (world.brushSize > 1) {
+				world.brushSize -= 1;
+				updateBrushSizeTip();
+			}
+		}
+	});
+
+	document.addEventListener("contextmenu", e => {
+		e.preventDefault();
+	})
+
+	const brushNames = [
+		'Null',
+		'Sand',
+		'Water',
+	];
+
+	const brushTip = document.createElement('div');
+	brushTip.style.position = 'fixed';
+	brushTip.style.left = '10px';
+	brushTip.style.top = '10px';
+	brushTip.style.color = '#fff';
+	brushTip.style.fontSize = '14px';
+	brushTip.style.background = '#191970';
+	brushTip.style.padding = '4px 8px';
+	brushTip.style.borderRadius = '4px';
+	document.body.appendChild(brushTip);
+
+	function updateBrushTip() {
+		brushTip.textContent = `${world.brushType} - ${brushNames[world.brushType]}`;
+	}
+	updateBrushTip();
+
+	const brushSizeTip = document.createElement('div');
+	brushSizeTip.style.position = 'fixed';
+	brushSizeTip.style.left = '10px';
+	brushSizeTip.style.top = '50px';
+	brushSizeTip.style.color = '#fff';
+	brushSizeTip.style.fontSize = '14px';
+	brushSizeTip.style.background = '#191970';
+	brushSizeTip.style.padding = '4px 8px';
+	brushSizeTip.style.borderRadius = '4px';
+	document.body.appendChild(brushSizeTip);
+
+	function updateBrushSizeTip() {
+		brushSizeTip.textContent = `Brush Size : ${world.brushSize}`;
+	}
+	updateBrushSizeTip();
+
+	main();
+</script>
+
+</html>
